@@ -10,6 +10,10 @@ import {
   FolderKanban,
   Trash2,
   Loader2,
+  Pencil,
+  Save,
+  X,
+  AlertTriangle,
 } from 'lucide-react';
 
 import { projectService } from '../services/projectService';
@@ -29,8 +33,13 @@ function ProjectDetails() {
 
   const [newTask, setNewTask] = useState('');
   const [newTaskAssignee, setNewTaskAssignee] = useState('');
+  const [newTaskPriority, setNewTaskPriority] = useState('MEDIUM');
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
 
   const [assigneeDrafts, setAssigneeDrafts] = useState({});
+  const [editDrafts, setEditDrafts] = useState({});
+  const [editingTaskId, setEditingTaskId] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [usersLoading, setUsersLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -102,14 +111,16 @@ function ProjectDetails() {
         title: newTask.trim(),
         description: '',
         status: 'TODO',
-        priority: 'MEDIUM',
+        priority: newTaskPriority,
         assignedToEmail: newTaskAssignee,
-        dueDate: null,
+        dueDate: newTaskDueDate || null,
       });
 
       setTasks((previous) => [...previous, createdTask]);
       setNewTask('');
       setNewTaskAssignee('');
+      setNewTaskPriority('MEDIUM');
+      setNewTaskDueDate('');
     } catch (err) {
       setError(err.message || 'Failed to create task.');
     } finally {
@@ -180,6 +191,92 @@ function ProjectDetails() {
       });
     } catch (err) {
       setError(err.message || 'Failed to update assignee.');
+    }
+  }
+
+  function startEditing(task) {
+    setEditingTaskId(task.id);
+
+    setEditDrafts((previous) => ({
+      ...previous,
+      [task.id]: {
+        title: task.title || '',
+        description: task.description || '',
+        priority: task.priority || 'MEDIUM',
+        dueDate: task.dueDate ? String(task.dueDate).slice(0, 10) : '',
+      },
+    }));
+  }
+
+  function cancelEditing(taskId) {
+    setEditingTaskId(null);
+
+    setEditDrafts((previous) => {
+      const next = { ...previous };
+      delete next[taskId];
+      return next;
+    });
+  }
+
+  function updateEditDraft(taskId, field, value) {
+    setEditDrafts((previous) => ({
+      ...previous,
+      [taskId]: {
+        ...previous[taskId],
+        [field]: value,
+      },
+    }));
+  }
+
+  async function saveTaskDetails(task) {
+    const draft = editDrafts[task.id];
+
+    if (!draft || !draft.title.trim()) {
+      setError('Task title cannot be empty.');
+      return;
+    }
+
+    setError('');
+
+    try {
+      const updatedTask = await taskService.update(task.id, {
+        ...task,
+        title: draft.title.trim(),
+        description: draft.description,
+        priority: draft.priority,
+        dueDate: draft.dueDate || null,
+      });
+
+      setTasks((previous) =>
+        previous.map((item) =>
+          item.id === task.id ? updatedTask : item
+        )
+      );
+
+      cancelEditing(task.id);
+    } catch (err) {
+      setError(err.message || 'Failed to update task details.');
+    }
+  }
+
+  const today = new Date().toLocaleDateString('en-CA');
+
+  function isOverdue(task) {
+    return (
+      task.dueDate &&
+      String(task.dueDate).slice(0, 10) < today &&
+      task.status !== 'COMPLETED'
+    );
+  }
+
+  function priorityStyle(priority) {
+    switch (priority) {
+      case 'HIGH':
+        return 'bg-red-100 text-red-700';
+      case 'LOW':
+        return 'bg-green-100 text-green-700';
+      default:
+        return 'bg-amber-100 text-amber-700';
     }
   }
 
@@ -327,27 +424,32 @@ function ProjectDetails() {
         )}
 
         {/* Create Task */}
-        <form onSubmit={addTask} className="mb-6 flex flex-col gap-3">
-          <div className="flex gap-2">
-            <input
-              value={newTask}
-              onChange={(e) => setNewTask(e.target.value)}
-              placeholder="Enter a new task..."
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-            />
+        <form onSubmit={addTask} className="mb-6 space-y-3">
+          <input
+            value={newTask}
+            onChange={(e) => setNewTask(e.target.value)}
+            placeholder="Enter a new task..."
+            className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+          />
 
-            <button
-              type="submit"
-              disabled={saving || !newTask.trim()}
-              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select
+              value={newTaskPriority}
+              onChange={(e) => setNewTaskPriority(e.target.value)}
+              className="rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
             >
-              {saving ? (
-                <Loader2 size={17} className="animate-spin" />
-              ) : (
-                <Plus size={17} />
-              )}
-              Add Task
-            </button>
+              <option value="LOW">Low Priority</option>
+              <option value="MEDIUM">Medium Priority</option>
+              <option value="HIGH">High Priority</option>
+            </select>
+
+            <input
+              type="date"
+              value={newTaskDueDate}
+              onChange={(e) => setNewTaskDueDate(e.target.value)}
+              min={today}
+              className="rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+            />
           </div>
 
           {/* New Task Assignee Dropdown */}
@@ -367,6 +469,19 @@ function ProjectDetails() {
               </option>
             ))}
           </select>
+
+          <button
+            type="submit"
+            disabled={saving || !newTask.trim()}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? (
+              <Loader2 size={17} className="animate-spin" />
+            ) : (
+              <Plus size={17} />
+            )}
+            Add Task
+          </button>
         </form>
 
         {/* Tasks */}
@@ -378,6 +493,8 @@ function ProjectDetails() {
           ) : (
             tasks.map((task) => {
               const isCompleted = task.status === 'COMPLETED';
+              const overdue = isOverdue(task);
+              const isEditing = editingTaskId === task.id;
 
               const currentDraft =
                 assigneeDrafts[task.id] !== undefined
@@ -392,21 +509,27 @@ function ProjectDetails() {
                   existingEmail.toLowerCase()
               );
 
+              const draft = editDrafts[task.id];
+
               return (
                 <div
                   key={task.id}
-                  className="rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50"
+                  className={`rounded-xl border p-4 transition ${
+                    overdue
+                      ? 'border-red-200 bg-red-50/40'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
                 >
                   {/* Task Header */}
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-start justify-between gap-3">
                     <button
                       onClick={() => toggleTask(task)}
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
                     >
                       {isCompleted ? (
-                        <CheckCircle2 className="shrink-0 text-green-500" />
+                        <CheckCircle2 className="mt-0.5 shrink-0 text-green-500" />
                       ) : (
-                        <Circle className="shrink-0 text-slate-400" />
+                        <Circle className="mt-0.5 shrink-0 text-slate-400" />
                       )}
 
                       <span
@@ -420,16 +543,16 @@ function ProjectDetails() {
                       </span>
                     </button>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs ${
-                          isCompleted
-                            ? 'bg-green-50 text-green-700'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {isCompleted ? 'Completed' : 'To Do'}
-                      </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!isEditing && (
+                        <button
+                          onClick={() => startEditing(task)}
+                          title="Edit task"
+                          className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                        >
+                          <Pencil size={16} />
+                        </button>
+                      )}
 
                       <button
                         onClick={() => deleteTask(task.id)}
@@ -440,6 +563,128 @@ function ProjectDetails() {
                       </button>
                     </div>
                   </div>
+
+                  {/* Priority, Status & Deadline */}
+                  {!isEditing && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 pl-8">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-medium ${priorityStyle(
+                          task.priority
+                        )}`}
+                      >
+                        {task.priority || 'MEDIUM'}
+                      </span>
+
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs ${
+                          isCompleted
+                            ? 'bg-green-50 text-green-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {isCompleted ? 'Completed' : 'To Do'}
+                      </span>
+
+                      {task.dueDate && (
+                        <span
+                          className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs ${
+                            overdue
+                              ? 'bg-red-100 font-medium text-red-700'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {overdue ? (
+                            <AlertTriangle size={13} />
+                          ) : (
+                            <CalendarDays size={13} />
+                          )}
+                          {overdue ? 'Overdue: ' : 'Due: '}
+                          {String(task.dueDate).slice(0, 10)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Edit Task Form */}
+                  {isEditing && draft && (
+                    <div className="mt-4 space-y-3 rounded-lg bg-slate-50 p-4">
+                      <input
+                        value={draft.title}
+                        onChange={(e) =>
+                          updateEditDraft(
+                            task.id,
+                            'title',
+                            e.target.value
+                          )
+                        }
+                        placeholder="Task title"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                      />
+
+                      <textarea
+                        value={draft.description}
+                        onChange={(e) =>
+                          updateEditDraft(
+                            task.id,
+                            'description',
+                            e.target.value
+                          )
+                        }
+                        placeholder="Task description..."
+                        rows={3}
+                        className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                      />
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <select
+                          value={draft.priority}
+                          onChange={(e) =>
+                            updateEditDraft(
+                              task.id,
+                              'priority',
+                              e.target.value
+                            )
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                        >
+                          <option value="LOW">Low Priority</option>
+                          <option value="MEDIUM">Medium Priority</option>
+                          <option value="HIGH">High Priority</option>
+                        </select>
+
+                        <input
+                          type="date"
+                          value={draft.dueDate}
+                          onChange={(e) =>
+                            updateEditDraft(
+                              task.id,
+                              'dueDate',
+                              e.target.value
+                            )
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => saveTaskDetails(task)}
+                          className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                        >
+                          <Save size={16} />
+                          Save Changes
+                        </button>
+
+                        <button
+                          onClick={() => cancelEditing(task.id)}
+                          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+                        >
+                          <X size={16} />
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Task Assignment Dropdown */}
                   <div className="mt-4 border-t border-slate-100 pt-4">
