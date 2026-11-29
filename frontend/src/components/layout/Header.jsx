@@ -1,16 +1,57 @@
-
-import { Search, Bell, Menu, LogOut } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/AuthContext'
+import { useEffect, useRef, useState } from 'react';
+import { Search, Bell, Menu, LogOut } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { notificationService } from '../../services/notificationService';
+import NotificationDropdown from './NotificationDropdown';
 
 function Header({ setIsOpen }) {
-  const { logout } = useAuth()
-  const navigate = useNavigate()
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  const notificationRef = useRef(null);
 
   const handleLogout = () => {
-    logout()
-    navigate('/login', { replace: true })
-  }
+    logout();
+    navigate('/login', { replace: true });
+  };
+
+  const loadUnreadCount = async () => {
+    try {
+      const count = await notificationService.getUnreadCount();
+      setUnreadCount(Number(count) || 0);
+    } catch (err) {
+      console.error('Failed to load unread notifications:', err);
+    }
+  };
+
+  useEffect(() => {
+    loadUnreadCount();
+
+    const interval = setInterval(loadUnreadCount, 30000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (
+        notificationRef.current &&
+        !notificationRef.current.contains(event.target)
+      ) {
+        setShowNotifications(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   return (
     <header className="flex h-20 items-center justify-between border-b border-slate-200 bg-white px-5 md:px-8">
@@ -44,15 +85,38 @@ function Header({ setIsOpen }) {
           />
         </div>
 
-        <button className="relative rounded-lg border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-100">
-          <Bell size={20} />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
-        </button>
+        {/* Notification Bell */}
+        <div className="relative" ref={notificationRef}>
+          <button
+            onClick={() => setShowNotifications((previous) => !previous)}
+            title="Notifications"
+            className="relative rounded-lg border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-100"
+          >
+            <Bell size={20} />
 
+            {unreadCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          {showNotifications && (
+            <NotificationDropdown
+              onClose={() => {
+                setShowNotifications(false);
+                loadUnreadCount();
+              }}
+            />
+          )}
+        </div>
+
+        {/* Avatar */}
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">
           TG
         </div>
 
+        {/* Logout */}
         <button
           onClick={handleLogout}
           title="Logout"
@@ -64,7 +128,7 @@ function Header({ setIsOpen }) {
 
       </div>
     </header>
-  )
+  );
 }
 
-export default Header
+export default Header;

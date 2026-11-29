@@ -1,4 +1,6 @@
 
+import { toast } from "react-toastify";
+
 const API_BASE_URL = "http://localhost:8081";
 
 export async function apiRequest(endpoint, options = {}) {
@@ -21,12 +23,44 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     const errorText = await response.text();
-    throw new Error(errorText || `API Error: ${response.status}`);
+    let errorMessage = errorText || `API Error: ${response.status}`;
+
+    try {
+      const errorData = JSON.parse(errorText);
+      errorMessage =
+        errorData.message ||
+        errorData.detail ||
+        errorData.error ||
+        errorText;
+    } catch {
+      // Keep original response text
+    }
+
+    if (
+      response.status === 400 &&
+      (errorMessage.toLowerCase().includes("assignee") ||
+        errorMessage.toLowerCase().includes("not registered"))
+    ) {
+      toast.error("This email is not registered in FlowForge.");
+    }
+
+    throw new Error(errorMessage);
   }
 
   if (response.status === 204) {
     return null;
   }
 
-  return response.json();
+  // Safely handle empty response bodies
+  const responseText = await response.text();
+
+  if (!responseText.trim()) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(responseText);
+  } catch {
+    throw new Error("Server returned an invalid response.");
+  }
 }

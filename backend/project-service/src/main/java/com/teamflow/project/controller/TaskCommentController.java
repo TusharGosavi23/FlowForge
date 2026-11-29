@@ -1,6 +1,7 @@
 package com.teamflow.project.controller;
 
 import com.teamflow.project.model.TaskComment;
+import com.teamflow.project.service.NotificationService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -8,15 +9,19 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/tasks/{taskId}/comments")
 public class TaskCommentController {
 
     private final JdbcTemplate jdbcTemplate;
+    private final NotificationService notificationService;
 
-    public TaskCommentController(JdbcTemplate jdbcTemplate) {
+    public TaskCommentController(JdbcTemplate jdbcTemplate,
+            NotificationService notificationService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.notificationService = notificationService;
     }
 
     @GetMapping
@@ -42,11 +47,13 @@ public class TaskCommentController {
 
         String email = authentication.getName();
 
-        // Get project ID associated with the task
-        Long projectId = jdbcTemplate.queryForObject(
-                "SELECT project_id FROM tasks WHERE id = ?",
-                Long.class,
+        // Fetch task information
+        Map<String, Object> task = jdbcTemplate.queryForMap(
+                "SELECT project_id, assigned_to_email FROM tasks WHERE id = ?",
                 taskId);
+
+        Long projectId = ((Number) task.get("project_id")).longValue();
+        String assignedEmail = (String) task.get("assigned_to_email");
 
         // Insert comment
         jdbcTemplate.update(
@@ -55,7 +62,7 @@ public class TaskCommentController {
                 email,
                 request.content());
 
-        // Record comment activity
+        // Record activity
         jdbcTemplate.update(
                 "INSERT INTO task_activities (task_id, project_id, actor_email, action, details) " +
                         "VALUES (?, ?, ?, ?, ?)",
@@ -65,7 +72,19 @@ public class TaskCommentController {
                 "COMMENT_ADDED",
                 "Added a comment: " + request.content());
 
-        // Return the latest comment for this task and author
+        // Notify assignee if someone else commented
+        if (assignedEmail != null && !assignedEmail.isBlank()
+                && !assignedEmail.equalsIgnoreCase(email)) {
+
+            notificationService.create(
+                    assignedEmail,
+                    email + " commented on your task: " + request.content(),
+                    "COMMENT",
+                    taskId,
+                    projectId);
+        }
+
+        // Return the latest comment for this task
         return jdbcTemplate.queryForObject(
                 "SELECT * FROM task_comments WHERE id = " +
                         "(SELECT MAX(id) FROM task_comments WHERE task_id = ?)",

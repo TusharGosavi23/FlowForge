@@ -3,12 +3,17 @@ package com.teamflow.project.controller;
 import com.teamflow.project.model.Task;
 import com.teamflow.project.service.TaskService;
 import com.teamflow.project.service.TaskActivityService;
+import com.teamflow.project.service.NotificationService;
+import com.teamflow.project.service.UserValidationService;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api")
@@ -16,11 +21,47 @@ public class TaskController {
 
     private final TaskService taskService;
     private final TaskActivityService taskActivityService;
+    private final NotificationService notificationService;
+    private final UserValidationService userValidationService;
 
-    public TaskController(TaskService taskService,
-            TaskActivityService taskActivityService) {
+    public TaskController(
+            TaskService taskService,
+            TaskActivityService taskActivityService,
+            NotificationService notificationService,
+            UserValidationService userValidationService) {
+
         this.taskService = taskService;
         this.taskActivityService = taskActivityService;
+        this.notificationService = notificationService;
+        this.userValidationService = userValidationService;
+    }
+
+    // Validate assignee email against Auth Service
+    private void validateAssignee(String email, String authorizationHeader) {
+
+        if (email == null || email.isBlank()) {
+            return;
+        }
+
+        String token = authorizationHeader;
+
+        if (token != null && token.startsWith("Bearer ")) {
+            token = token.substring(7);
+        }
+
+        try {
+            if (!userValidationService.userExists(email.trim(), token)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Assignee email is not registered in FlowForge.");
+            }
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Unable to verify assignee. Auth Service may be unavailable.");
+        }
     }
 
     // Create task under a project
@@ -28,16 +69,41 @@ public class TaskController {
     public ResponseEntity<Task> createTask(
             @PathVariable Long projectId,
             @RequestBody Task task,
-            Authentication authentication) {
+            Authentication authentication,
+            @RequestHeader("Authorization") String authorizationHeader) {
+
+        String actorEmail = authentication.getName();
+
+        // Verify assignee before creating task
+        validateAssignee(task.getAssignedToEmail(), authorizationHeader);
+
+        if (task.getAssignedToEmail() != null
+                && !task.getAssignedToEmail().isBlank()) {
+            task.setAssignedToEmail(task.getAssignedToEmail().trim());
+        }
 
         Task createdTask = taskService.createTask(projectId, task);
 
         taskActivityService.record(
                 createdTask.getId(),
                 projectId,
-                authentication.getName(),
+                actorEmail,
                 "TASK_CREATED",
                 "Created task: " + createdTask.getTitle());
+
+        // Notify assignee
+        String assignedEmail = createdTask.getAssignedToEmail();
+
+        if (assignedEmail != null && !assignedEmail.isBlank()
+                && !assignedEmail.equalsIgnoreCase(actorEmail)) {
+
+            notificationService.create(
+                    assignedEmail,
+                    actorEmail + " assigned you a task: " + createdTask.getTitle(),
+                    "ASSIGNMENT",
+                    createdTask.getId(),
+                    projectId);
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(createdTask);
@@ -48,8 +114,7 @@ public class TaskController {
     public ResponseEntity<List<Task>> getTasksByProject(
             @PathVariable Long projectId) {
 
-        return ResponseEntity.ok(
-                taskService.getTasksByProject(projectId));
+        return ResponseEntity.ok(taskService.getTasksByProject(projectId));
     }
 
     // Get all tasks across projects
@@ -60,11 +125,8 @@ public class TaskController {
 
     // Get task by ID
     @GetMapping("/tasks/{id}")
-    public ResponseEntity<Task> getTaskById(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                taskService.getTaskById(id));
+    public ResponseEntity<Task> getTaskById(@PathVariable Long id) {
+        return ResponseEntity.ok(taskService.getTaskById(id));
     }
 
     // Update task and automatically record changes
@@ -72,16 +134,38 @@ public class TaskController {
     public ResponseEntity<Task> updateTask(
             @PathVariable Long id,
             @RequestBody Task task,
-            Authentication authentication) {
+            Authentication authentication,
+            @RequestHeader("Authorization") String authorizationHeader) {
 
         Task oldTask = taskService.getTaskById(id);
 
-        Task updatedTask = taskService.updateTask(id, task);
-
         String actorEmail = authentication.getName();
 
+        // Validate only if assignee is actually changed
+        String oldAssignee = oldTask.getAssignedToEmail();
+        String requestedAssignee = task.getAssignedToEmail();
+
+        String normalizedOld = oldAssignee == null
+                ? null
+                : oldAssignee.trim().toLowerCase();
+
+        String normalizedRequested = requestedAssignee == null
+                || requestedAssignee.isBlank()
+                        ? null
+                        : requestedAssignee.trim().toLowerCase();
+
+        if (!Objects.equals(normalizedOld, normalizedRequested)) {
+            validateAssignee(requestedAssignee, authorizationHeader);
+        }
+
+        if (requestedAssignee != null && !requestedAssignee.isBlank()) {
+            task.setAssignedToEmail(requestedAssignee.trim());
+        }
+
+        Task updatedTask = taskService.updateTask(id, task);
+
         // Record status change
-        if (!java.util.Objects.equals(oldTask.getStatus(), updatedTask.getStatus())) {
+        if (!Objects.equals(oldTask.getStatus(), updatedTask.getStatus())) {
             taskActivityService.record(
                     updatedTask.getId(),
                     updatedTask.getProjectId(),
@@ -92,7 +176,7 @@ public class TaskController {
         }
 
         // Record title change
-        if (!java.util.Objects.equals(oldTask.getTitle(), updatedTask.getTitle())) {
+        if (!Objects.equals(oldTask.getTitle(), updatedTask.getTitle())) {
             taskActivityService.record(
                     updatedTask.getId(),
                     updatedTask.getProjectId(),
@@ -103,7 +187,7 @@ public class TaskController {
         }
 
         // Record priority change
-        if (!java.util.Objects.equals(oldTask.getPriority(), updatedTask.getPriority())) {
+        if (!Objects.equals(oldTask.getPriority(), updatedTask.getPriority())) {
             taskActivityService.record(
                     updatedTask.getId(),
                     updatedTask.getProjectId(),
@@ -113,8 +197,8 @@ public class TaskController {
                             + " to " + updatedTask.getPriority());
         }
 
-        // Record assignment change
-        if (!java.util.Objects.equals(oldTask.getAssignedToEmail(),
+        // Record assignment change and notify new assignee
+        if (!Objects.equals(oldTask.getAssignedToEmail(),
                 updatedTask.getAssignedToEmail())) {
 
             taskActivityService.record(
@@ -124,16 +208,31 @@ public class TaskController {
                     "TASK_UPDATED",
                     "Assignee changed from "
                             + (oldTask.getAssignedToEmail() == null
-                                    ? "Unassigned"
-                                    : oldTask.getAssignedToEmail())
+                                    || oldTask.getAssignedToEmail().isBlank()
+                                            ? "Unassigned"
+                                            : oldTask.getAssignedToEmail())
                             + " to "
                             + (updatedTask.getAssignedToEmail() == null
-                                    ? "Unassigned"
-                                    : updatedTask.getAssignedToEmail()));
+                                    || updatedTask.getAssignedToEmail().isBlank()
+                                            ? "Unassigned"
+                                            : updatedTask.getAssignedToEmail()));
+
+            String newAssignee = updatedTask.getAssignedToEmail();
+
+            if (newAssignee != null && !newAssignee.isBlank()
+                    && !newAssignee.equalsIgnoreCase(actorEmail)) {
+
+                notificationService.create(
+                        newAssignee,
+                        actorEmail + " assigned you a task: " + updatedTask.getTitle(),
+                        "ASSIGNMENT",
+                        updatedTask.getId(),
+                        updatedTask.getProjectId());
+            }
         }
 
         // Record due date change
-        if (!java.util.Objects.equals(oldTask.getDueDate(), updatedTask.getDueDate())) {
+        if (!Objects.equals(oldTask.getDueDate(), updatedTask.getDueDate())) {
             taskActivityService.record(
                     updatedTask.getId(),
                     updatedTask.getProjectId(),
@@ -144,7 +243,7 @@ public class TaskController {
         }
 
         // Record description change
-        if (!java.util.Objects.equals(oldTask.getDescription(),
+        if (!Objects.equals(oldTask.getDescription(),
                 updatedTask.getDescription())) {
 
             taskActivityService.record(

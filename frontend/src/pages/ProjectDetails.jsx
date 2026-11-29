@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -16,19 +17,28 @@ import { taskService } from '../services/taskService';
 import TaskComments from '../components/layout/TaskComments';
 import ActivityTimeline from '../components/layout/ActivityTimeline';
 
+const AUTH_URL = 'http://localhost:8080';
+
 function ProjectDetails() {
   const { projectId } = useParams();
   const navigate = useNavigate();
 
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
+  const [users, setUsers] = useState([]);
+
   const [newTask, setNewTask] = useState('');
+  const [newTaskAssignee, setNewTaskAssignee] = useState('');
+
+  const [assigneeDrafts, setAssigneeDrafts] = useState({});
   const [loading, setLoading] = useState(true);
+  const [usersLoading, setUsersLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     loadProjectData();
+    loadUsers();
   }, [projectId]);
 
   async function loadProjectData() {
@@ -54,6 +64,31 @@ function ProjectDetails() {
     }
   }
 
+  async function loadUsers() {
+    setUsersLoading(true);
+
+    try {
+      const token = localStorage.getItem('token');
+
+      const response = await fetch(`${AUTH_URL}/api/users`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Unable to load registered users.');
+      }
+
+      const userData = await response.json();
+      setUsers(userData || []);
+    } catch (err) {
+      console.error('Failed to load users:', err);
+    } finally {
+      setUsersLoading(false);
+    }
+  }
+
   async function addTask(e) {
     e.preventDefault();
 
@@ -68,12 +103,13 @@ function ProjectDetails() {
         description: '',
         status: 'TODO',
         priority: 'MEDIUM',
-        assignedToEmail: '',
+        assignedToEmail: newTaskAssignee,
         dueDate: null,
       });
 
       setTasks((previous) => [...previous, createdTask]);
       setNewTask('');
+      setNewTaskAssignee('');
     } catch (err) {
       setError(err.message || 'Failed to create task.');
     } finally {
@@ -114,6 +150,36 @@ function ProjectDetails() {
       );
     } catch (err) {
       setError(err.message || 'Failed to delete task.');
+    }
+  }
+
+  async function saveAssignee(task) {
+    const email =
+      assigneeDrafts[task.id] !== undefined
+        ? assigneeDrafts[task.id]
+        : task.assignedToEmail || '';
+
+    setError('');
+
+    try {
+      const updatedTask = await taskService.update(task.id, {
+        ...task,
+        assignedToEmail: email,
+      });
+
+      setTasks((previous) =>
+        previous.map((item) =>
+          item.id === task.id ? updatedTask : item
+        )
+      );
+
+      setAssigneeDrafts((previous) => {
+        const next = { ...previous };
+        delete next[task.id];
+        return next;
+      });
+    } catch (err) {
+      setError(err.message || 'Failed to update assignee.');
     }
   }
 
@@ -189,7 +255,6 @@ function ProjectDetails() {
         </div>
 
         <div className="mt-8 grid gap-5 border-t border-slate-100 pt-6 sm:grid-cols-3">
-
           <div>
             <p className="text-xs text-slate-400">Priority</p>
             <p className="mt-1 font-semibold text-slate-800">
@@ -262,26 +327,46 @@ function ProjectDetails() {
         )}
 
         {/* Create Task */}
-        <form onSubmit={addTask} className="mb-6 flex gap-2">
-          <input
-            value={newTask}
-            onChange={(e) => setNewTask(e.target.value)}
-            placeholder="Enter a new task..."
-            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-          />
+        <form onSubmit={addTask} className="mb-6 flex flex-col gap-3">
+          <div className="flex gap-2">
+            <input
+              value={newTask}
+              onChange={(e) => setNewTask(e.target.value)}
+              placeholder="Enter a new task..."
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+            />
 
-          <button
-            type="submit"
-            disabled={saving || !newTask.trim()}
-            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            <button
+              type="submit"
+              disabled={saving || !newTask.trim()}
+              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 size={17} className="animate-spin" />
+              ) : (
+                <Plus size={17} />
+              )}
+              Add Task
+            </button>
+          </div>
+
+          {/* New Task Assignee Dropdown */}
+          <select
+            value={newTaskAssignee}
+            onChange={(e) => setNewTaskAssignee(e.target.value)}
+            disabled={usersLoading}
+            className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
           >
-            {saving ? (
-              <Loader2 size={17} className="animate-spin" />
-            ) : (
-              <Plus size={17} />
-            )}
-            Add Task
-          </button>
+            <option value="">
+              {usersLoading ? 'Loading users...' : 'Unassigned'}
+            </option>
+
+            {users.map((user) => (
+              <option key={user.email} value={user.email}>
+                {user.username} ({user.email})
+              </option>
+            ))}
+          </select>
         </form>
 
         {/* Tasks */}
@@ -293,6 +378,19 @@ function ProjectDetails() {
           ) : (
             tasks.map((task) => {
               const isCompleted = task.status === 'COMPLETED';
+
+              const currentDraft =
+                assigneeDrafts[task.id] !== undefined
+                  ? assigneeDrafts[task.id]
+                  : task.assignedToEmail || '';
+
+              const existingEmail = task.assignedToEmail || '';
+
+              const emailExists = users.some(
+                (user) =>
+                  user.email?.toLowerCase() ===
+                  existingEmail.toLowerCase()
+              );
 
               return (
                 <div
@@ -343,6 +441,50 @@ function ProjectDetails() {
                     </div>
                   </div>
 
+                  {/* Task Assignment Dropdown */}
+                  <div className="mt-4 border-t border-slate-100 pt-4">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <select
+                        value={currentDraft}
+                        onChange={(e) =>
+                          setAssigneeDrafts((previous) => ({
+                            ...previous,
+                            [task.id]: e.target.value,
+                          }))
+                        }
+                        disabled={usersLoading}
+                        className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                      >
+                        <option value="">Unassigned</option>
+
+                        {!emailExists && existingEmail && (
+                          <option value={existingEmail}>
+                            {existingEmail} (Existing assignment)
+                          </option>
+                        )}
+
+                        {users.map((user) => (
+                          <option key={user.email} value={user.email}>
+                            {user.username} ({user.email})
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        onClick={() => saveAssignee(task)}
+                        disabled={usersLoading}
+                        className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        Save Assignee
+                      </button>
+                    </div>
+
+                    <p className="mt-2 text-xs text-slate-500">
+                      <span className="font-medium">Assigned to:</span>{' '}
+                      {task.assignedToEmail || 'Unassigned'}
+                    </p>
+                  </div>
+
                   {/* Task Comments */}
                   <div className="mt-4 border-t border-slate-100 pt-4">
                     <TaskComments taskId={task.id} />
@@ -356,7 +498,6 @@ function ProjectDetails() {
 
       {/* Activity History */}
       <ActivityTimeline projectId={projectId} />
-
     </div>
   );
 }

@@ -11,6 +11,9 @@ import Login from './pages/Login'
 import Signup from './pages/Signup'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
+import { ToastContainer } from 'react-toastify'
+import 'react-toastify/dist/ReactToastify.css'
+
 function ProtectedRoute({ children }) {
   const { token } = useAuth()
 
@@ -25,82 +28,91 @@ function PublicRoute({ children }) {
 
 function AppRoutes() {
   return (
-    <Routes>
-      <Route
-        path="/login"
-        element={
-          <PublicRoute>
-            <Login />
-          </PublicRoute>
-        }
-      />
+    <>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            <PublicRoute>
+              <Login />
+            </PublicRoute>
+          }
+        />
 
-      <Route
-        path="/signup"
-        element={
-          <PublicRoute>
-            <Signup />
-          </PublicRoute>
-        }
-      />
+        <Route
+          path="/signup"
+          element={
+            <PublicRoute>
+              <Signup />
+            </PublicRoute>
+          }
+        />
 
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <MainLayout>
-              <Dashboard />
-            </MainLayout>
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <Dashboard />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/projects"
-        element={
-          <ProtectedRoute>
-            <MainLayout>
-              <Projects />
-            </MainLayout>
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/projects"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <Projects />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/projects/:projectId"
-        element={
-          <ProtectedRoute>
-            <MainLayout>
-              <ProjectDetails />
-            </MainLayout>
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/projects/:projectId"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <ProjectDetails />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/tasks"
-        element={
-          <ProtectedRoute>
-            <MainLayout>
-              <Tasks />
-            </MainLayout>
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/tasks"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <Tasks />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/kanban"
-        element={
-          <ProtectedRoute>
-            <MainLayout>
-              <KanbanBoard />
-            </MainLayout>
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/kanban"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <KanbanBoard />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+
+      <ToastContainer
+        position="top-right"
+        autoClose={3000}
+        newestOnTop
+        theme="light"
+      />
+    </>
   )
 }
 
