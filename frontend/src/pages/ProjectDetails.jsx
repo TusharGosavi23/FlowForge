@@ -1,6 +1,5 @@
-
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CalendarDays,
@@ -10,57 +9,58 @@ import {
   FolderKanban,
   Trash2,
   Loader2,
-} from 'lucide-react'
-import { projectService } from '../services/projectService'
-import { taskService } from '../services/taskService'
-import  TaskComments  from '../components/layout/TaskComments'
-import {commentService} from "../services/commentService"
+} from 'lucide-react';
+
+import { projectService } from '../services/projectService';
+import { taskService } from '../services/taskService';
+import TaskComments from '../components/layout/TaskComments';
+import ActivityTimeline from '../components/layout/ActivityTimeline';
 
 function ProjectDetails() {
-  const { projectId } = useParams()
-  const navigate = useNavigate()
+  const { projectId } = useParams();
+  const navigate = useNavigate();
 
-  const [project, setProject] = useState(null)
-  const [tasks, setTasks] = useState([])
-  const [newTask, setNewTask] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [project, setProject] = useState(null);
+  const [tasks, setTasks] = useState([]);
+  const [newTask, setNewTask] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    loadProjectData()
-  }, [projectId])
+    loadProjectData();
+  }, [projectId]);
 
   async function loadProjectData() {
-    setLoading(true)
-    setError('')
+    setLoading(true);
+    setError('');
 
     try {
       const [projects, projectTasks] = await Promise.all([
         projectService.getAll(),
         taskService.getByProject(projectId),
-      ])
+      ]);
 
       const selectedProject = projects.find(
         (item) => String(item.id) === projectId
-      )
+      );
 
-      setProject(selectedProject || null)
-      setTasks(projectTasks || [])
+      setProject(selectedProject || null);
+      setTasks(projectTasks || []);
     } catch (err) {
-      setError(err.message || 'Failed to load project data.')
+      setError(err.message || 'Failed to load project data.');
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   async function addTask(e) {
-    e.preventDefault()
+    e.preventDefault();
 
-    if (!newTask.trim()) return
+    if (!newTask.trim()) return;
 
-    setSaving(true)
-    setError('')
+    setSaving(true);
+    setError('');
 
     try {
       const createdTask = await taskService.create(projectId, {
@@ -70,50 +70,50 @@ function ProjectDetails() {
         priority: 'MEDIUM',
         assignedToEmail: '',
         dueDate: null,
-      })
+      });
 
-      setTasks((previous) => [...previous, createdTask])
-      setNewTask('')
+      setTasks((previous) => [...previous, createdTask]);
+      setNewTask('');
     } catch (err) {
-      setError(err.message || 'Failed to create task.')
+      setError(err.message || 'Failed to create task.');
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   async function toggleTask(task) {
     const newStatus =
-      task.status === 'COMPLETED' ? 'TODO' : 'COMPLETED'
+      task.status === 'COMPLETED' ? 'TODO' : 'COMPLETED';
 
-    setError('')
+    setError('');
 
     try {
       const updatedTask = await taskService.update(task.id, {
         ...task,
         status: newStatus,
-      })
+      });
 
       setTasks((previous) =>
         previous.map((item) =>
           item.id === task.id ? updatedTask : item
         )
-      )
+      );
     } catch (err) {
-      setError(err.message || 'Failed to update task.')
+      setError(err.message || 'Failed to update task.');
     }
   }
 
   async function deleteTask(taskId) {
-    setError('')
+    setError('');
 
     try {
-      await taskService.delete(taskId)
+      await taskService.delete(taskId);
 
       setTasks((previous) =>
         previous.filter((task) => task.id !== taskId)
-      )
+      );
     } catch (err) {
-      setError(err.message || 'Failed to delete task.')
+      setError(err.message || 'Failed to delete task.');
     }
   }
 
@@ -122,7 +122,7 @@ function ProjectDetails() {
       <div className="flex items-center justify-center py-20">
         <Loader2 className="animate-spin text-blue-600" size={30} />
       </div>
-    )
+    );
   }
 
   if (!project) {
@@ -131,6 +131,7 @@ function ProjectDetails() {
         <h2 className="text-xl font-semibold text-slate-800">
           Project not found
         </h2>
+
         <button
           onClick={() => navigate('/projects')}
           className="mt-4 text-blue-600 hover:underline"
@@ -138,23 +139,24 @@ function ProjectDetails() {
           Back to Projects
         </button>
       </div>
-    )
+    );
   }
 
   const completedTasks = tasks.filter(
     (task) => task.status === 'COMPLETED'
-  ).length
+  ).length;
 
-  const pendingTasks = tasks.length - completedTasks
+  const pendingTasks = tasks.length - completedTasks;
 
   const progress =
     tasks.length === 0
       ? 0
-      : Math.round((completedTasks / tasks.length) * 100)
+      : Math.round((completedTasks / tasks.length) * 100);
 
   return (
     <div className="space-y-6">
 
+      {/* Back Button */}
       <button
         onClick={() => navigate('/projects')}
         className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-600"
@@ -247,6 +249,7 @@ function ProjectDetails() {
           <h2 className="text-lg font-bold text-slate-900">
             Project Tasks
           </h2>
+
           <p className="mt-1 text-sm text-slate-500">
             Manage tasks associated with this project.
           </p>
@@ -258,6 +261,7 @@ function ProjectDetails() {
           </div>
         )}
 
+        {/* Create Task */}
         <form onSubmit={addTask} className="mb-6 flex gap-2">
           <input
             value={newTask}
@@ -280,6 +284,7 @@ function ProjectDetails() {
           </button>
         </form>
 
+        {/* Tasks */}
         <div className="space-y-5">
           {tasks.length === 0 ? (
             <div className="py-8 text-center text-sm text-slate-400">
@@ -287,7 +292,7 @@ function ProjectDetails() {
             </div>
           ) : (
             tasks.map((task) => {
-              const isCompleted = task.status === 'COMPLETED'
+              const isCompleted = task.status === 'COMPLETED';
 
               return (
                 <div
@@ -343,13 +348,17 @@ function ProjectDetails() {
                     <TaskComments taskId={task.id} />
                   </div>
                 </div>
-              )
+              );
             })
           )}
         </div>
       </div>
+
+      {/* Activity History */}
+      <ActivityTimeline projectId={projectId} />
+
     </div>
-  )
+  );
 }
 
-export default ProjectDetails
+export default ProjectDetails;
