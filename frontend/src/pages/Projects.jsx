@@ -6,6 +6,7 @@ import {
   Pencil, Trash2, X, Filter, LayoutGrid,
 } from 'lucide-react'
 import { projectService } from '../services/projectService'
+import { taskService } from '../services/taskService'
 
 const emptyForm = {
   name: '',
@@ -28,18 +29,25 @@ function getOwnerEmail() {
   }
 }
 
-function mapProject(project) {
+function mapProject(project, progress = 0, completedTasks = 0, totalTasks = 0) {
   const status =
     project.status === 'COMPLETED' ? 'Completed' :
     project.status === 'NOT_STARTED' ? 'Not Started' :
     'In Progress'
 
+  const priority =
+    project.priority === 'HIGH' ? 'High' :
+    project.priority === 'LOW' ? 'Low' :
+    'Medium'
+
   return {
     ...project,
     status,
-    priority: 'Medium',
-    deadline: '',
-    progress: status === 'Completed' ? 100 : 0,
+    priority,
+    deadline: project.deadline || '',
+    progress,
+    completedTasks,
+    totalTasks,
     description: project.description || '',
   }
 }
@@ -67,13 +75,54 @@ function Projects() {
   const [activeMenu, setActiveMenu] = useState(null)
   const [formData, setFormData] = useState(emptyForm)
 
+  // Load projects and calculate progress + task counts
   const loadProjects = async () => {
     setLoading(true)
     setError('')
 
     try {
       const data = await projectService.getAll()
-      setProjects((data || []).map(mapProject))
+
+      const projectsWithProgress = await Promise.all(
+        (data || []).map(async (project) => {
+          try {
+            const tasks = await taskService.getByProject(project.id)
+
+            const totalTasks = tasks?.length || 0
+            const completedTasks = (tasks || []).filter(
+              (task) => task.status === 'COMPLETED'
+            ).length
+
+            const progress =
+              totalTasks > 0
+                ? Math.round((completedTasks / totalTasks) * 100)
+                : project.status === 'COMPLETED'
+                  ? 100
+                  : 0
+
+            return mapProject(
+              project,
+              progress,
+              completedTasks,
+              totalTasks
+            )
+          } catch (taskError) {
+            console.error(
+              `Failed to load tasks for project ${project.id}:`,
+              taskError
+            )
+
+            return mapProject(
+              project,
+              project.status === 'COMPLETED' ? 100 : 0,
+              0,
+              0
+            )
+          }
+        })
+      )
+
+      setProjects(projectsWithProgress)
     } catch (err) {
       setError(err.message || 'Failed to load projects.')
     } finally {
@@ -88,20 +137,24 @@ function Projects() {
   const openCreateModal = () => {
     setEditingId(null)
     setFormData(emptyForm)
+    setError('')
     setIsModalOpen(true)
   }
 
   const openEditModal = (project) => {
     setEditingId(project.id)
+
     setFormData({
       name: project.name,
       description: project.description,
       priority: project.priority,
       status: project.status,
-      deadline: project.deadline,
+      deadline: project.deadline || '',
       progress: project.progress,
     })
+
     setActiveMenu(null)
+    setError('')
     setIsModalOpen(true)
   }
 
@@ -124,6 +177,8 @@ function Projects() {
       description: formData.description.trim(),
       ownerEmail: getOwnerEmail(),
       status: backendStatus(formData.status),
+      priority: formData.priority.toUpperCase(),
+      deadline: formData.deadline || null,
     }
 
     try {
@@ -409,17 +464,23 @@ function Projects() {
               </p>
 
               <div className="mt-5 flex flex-wrap items-center gap-2">
-                <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(project.status)}`}>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(project.status)}`}
+                >
                   {project.status}
                 </span>
 
-                <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getPriorityStyle(project.priority)}`}>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-semibold ${getPriorityStyle(project.priority)}`}
+                >
                   {project.priority} Priority
                 </span>
               </div>
 
+              {/* Dynamic Progress + Task Count */}
+
               <div className="mt-5">
-                <div className="mb-2 flex justify-between text-xs">
+                <div className="mb-2 flex items-center justify-between text-xs">
                   <span className="text-slate-500">Project Progress</span>
                   <span className="font-semibold text-slate-700">
                     {project.progress}%
@@ -428,11 +489,23 @@ function Projects() {
 
                 <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-blue-600 transition-all"
+                    className="h-full rounded-full bg-blue-600 transition-all duration-500"
                     style={{ width: `${project.progress}%` }}
                   />
                 </div>
+
+                <div className="mt-3 flex items-center justify-between text-xs">
+                  <span className="font-medium text-green-600">
+                    {project.completedTasks} Completed
+                  </span>
+
+                  <span className="text-slate-500">
+                    {project.totalTasks} Total Tasks
+                  </span>
+                </div>
               </div>
+
+              {/* Deadline */}
 
               <div className="mt-5 flex items-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
                 <CalendarDays size={15} />
@@ -483,6 +556,8 @@ function Projects() {
 
             <form onSubmit={handleSubmit} className="space-y-4">
 
+              {/* Name */}
+
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
                   Project Name *
@@ -499,6 +574,8 @@ function Projects() {
                 />
               </div>
 
+              {/* Description */}
+
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
                   Description
@@ -512,6 +589,8 @@ function Projects() {
                   className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
+
+              {/* Status */}
 
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
@@ -529,9 +608,40 @@ function Projects() {
                 </select>
               </div>
 
-              <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
-                Priority, deadline and progress will be connected to the backend in a later enhancement.
+              {/* Priority */}
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">
+                  Priority
+                </label>
+                <select
+                  name="priority"
+                  value={formData.priority}
+                  onChange={handleChange}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+                >
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                </select>
               </div>
+
+              {/* Deadline */}
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">
+                  Project Deadline
+                </label>
+                <input
+                  type="date"
+                  name="deadline"
+                  value={formData.deadline || ''}
+                  onChange={handleChange}
+                  className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              {/* Actions */}
 
               <div className="flex justify-end gap-3 pt-4">
                 <button
@@ -547,7 +657,11 @@ function Projects() {
                   disabled={saving}
                   className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {saving ? 'Saving...' : editingId !== null ? 'Save Changes' : 'Create Project'}
+                  {saving
+                    ? 'Saving...'
+                    : editingId !== null
+                      ? 'Save Changes'
+                      : 'Create Project'}
                 </button>
               </div>
 

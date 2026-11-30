@@ -32,6 +32,7 @@ function Tasks() {
   const [statusFilter, setStatusFilter] = useState('All')
   const [priorityFilter, setPriorityFilter] = useState('All')
   const [projectFilter, setProjectFilter] = useState('All')
+  const [sortBy, setSortBy] = useState('newest')
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -196,28 +197,59 @@ function Tasks() {
     }
   }
 
-  const filteredTasks = tasks.filter((task) => {
-    const matchesSearch =
-      (task.title || '').toLowerCase().includes(search.toLowerCase()) ||
-      (task.description || '').toLowerCase().includes(search.toLowerCase())
+  const filteredTasks = tasks
+    .filter((task) => {
+      const searchTerm = search.trim().toLowerCase()
+      const matchesSearch =
+        (task.title || '').toLowerCase().includes(searchTerm) ||
+        (task.description || '').toLowerCase().includes(searchTerm) ||
+        (task.assignedToEmail || '').toLowerCase().includes(searchTerm) ||
+        getProjectName(task.projectId).toLowerCase().includes(searchTerm)
 
-    const matchesStatus =
-      statusFilter === 'All' || task.status === statusFilter
+      const matchesStatus =
+        statusFilter === 'All' || task.status === statusFilter
 
-    const matchesPriority =
-      priorityFilter === 'All' || task.priority === priorityFilter
+      const matchesPriority =
+        priorityFilter === 'All' || task.priority === priorityFilter
 
-    const matchesProject =
-      projectFilter === 'All' ||
-      String(task.projectId) === projectFilter
+      const matchesProject =
+        projectFilter === 'All' ||
+        String(task.projectId) === projectFilter
 
-    return (
-      matchesSearch &&
-      matchesStatus &&
-      matchesPriority &&
-      matchesProject
-    )
-  })
+      return matchesSearch && matchesStatus && matchesPriority && matchesProject
+    })
+    .sort((a, b) => {
+      const priorityRank = { HIGH: 3, MEDIUM: 2, LOW: 1 }
+
+      switch (sortBy) {
+        case 'dueDateAsc':
+          if (!a.dueDate) return 1
+          if (!b.dueDate) return -1
+          return a.dueDate.localeCompare(b.dueDate)
+        case 'dueDateDesc':
+          if (!a.dueDate) return 1
+          if (!b.dueDate) return -1
+          return b.dueDate.localeCompare(a.dueDate)
+        case 'priority':
+          return (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0)
+        case 'title':
+          return (a.title || '').localeCompare(b.title || '')
+        case 'oldest':
+          return (a.createdAt || '').localeCompare(b.createdAt || '')
+        case 'newest':
+        default:
+          return (b.createdAt || '').localeCompare(a.createdAt || '')
+      }
+    })
+
+  const resetFilters = () => {
+    setSearch('')
+    setStatusFilter('All')
+    setPriorityFilter('All')
+    setProjectFilter('All')
+    setSortBy('newest')
+  }
+
 
   const stats = [
     {
@@ -390,6 +422,28 @@ function Tasks() {
               </option>
             ))}
           </select>
+
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+            title="Sort tasks"
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="dueDateAsc">Deadline: Earliest</option>
+            <option value="dueDateDesc">Deadline: Latest</option>
+            <option value="priority">Priority: High to Low</option>
+            <option value="title">Title: A to Z</option>
+          </select>
+
+          <button
+            onClick={resetFilters}
+            className="rounded-lg border border-slate-200 px-3 py-3 text-sm text-slate-600 hover:bg-slate-50"
+            title="Clear search, filters and sort"
+          >
+            Reset
+          </button>
         </div>
       </div>
 

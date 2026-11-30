@@ -1,3 +1,4 @@
+
 package com.teamflow.project.repository;
 
 import com.teamflow.project.model.Project;
@@ -23,17 +24,25 @@ public class ProjectRepository {
         project.setDescription(rs.getString("description"));
         project.setOwnerEmail(rs.getString("owner_email"));
         project.setStatus(rs.getString("status"));
+        project.setPriority(rs.getString("priority"));
+
+        java.sql.Date deadline = rs.getDate("deadline");
+        project.setDeadline(deadline != null ? deadline.toLocalDate() : null);
+
         project.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime());
         project.setUpdatedAt(rs.getTimestamp("updated_at").toLocalDateTime());
+
         return project;
     };
 
     public Project save(Project project) {
 
         String sql = """
-                INSERT INTO projects (name, description, owner_email, status)
-                VALUES (?, ?, ?, ?)
-                RETURNING id, name, description, owner_email, status, created_at, updated_at
+                INSERT INTO projects
+                (name, description, owner_email, status, priority, deadline)
+                VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING id, name, description, owner_email, status,
+                          priority, deadline, created_at, updated_at
                 """;
 
         return jdbcTemplate.queryForObject(
@@ -42,13 +51,16 @@ public class ProjectRepository {
                 project.getName(),
                 project.getDescription(),
                 project.getOwnerEmail(),
-                project.getStatus());
+                project.getStatus(),
+                project.getPriority() != null ? project.getPriority() : "MEDIUM",
+                project.getDeadline());
     }
 
     public List<Project> findAll() {
 
         String sql = """
-                SELECT id, name, description, owner_email, status, created_at, updated_at
+                SELECT id, name, description, owner_email, status,
+                       priority, deadline, created_at, updated_at
                 FROM projects
                 ORDER BY id DESC
                 """;
@@ -59,7 +71,8 @@ public class ProjectRepository {
     public Project findById(Long id) {
 
         String sql = """
-                SELECT id, name, description, owner_email, status, created_at, updated_at
+                SELECT id, name, description, owner_email, status,
+                       priority, deadline, created_at, updated_at
                 FROM projects
                 WHERE id = ?
                 """;
@@ -75,9 +88,12 @@ public class ProjectRepository {
                     description = ?,
                     owner_email = ?,
                     status = ?,
+                    priority = ?,
+                    deadline = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
-                RETURNING id, name, description, owner_email, status, created_at, updated_at
+                RETURNING id, name, description, owner_email, status,
+                          priority, deadline, created_at, updated_at
                 """;
 
         return jdbcTemplate.queryForObject(
@@ -87,6 +103,8 @@ public class ProjectRepository {
                 project.getDescription(),
                 project.getOwnerEmail(),
                 project.getStatus(),
+                project.getPriority() != null ? project.getPriority() : "MEDIUM",
+                project.getDeadline(),
                 id);
     }
 

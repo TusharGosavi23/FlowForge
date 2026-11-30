@@ -1,6 +1,7 @@
 
 package com.teamflow.project.model;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public class Project {
@@ -10,12 +11,15 @@ public class Project {
     private String description;
     private String ownerEmail;
     private String status;
+    private String priority;
+    private LocalDate deadline;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
     public Project() {
     }
 
+    // Existing constructor preserved for compatibility
     public Project(Long id, String name, String description,
             String ownerEmail, String status,
             LocalDateTime createdAt, LocalDateTime updatedAt) {
@@ -25,6 +29,24 @@ public class Project {
         this.description = description;
         this.ownerEmail = ownerEmail;
         this.status = status;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+        this.priority = "MEDIUM";
+    }
+
+    // Full constructor
+    public Project(Long id, String name, String description,
+            String ownerEmail, String status, String priority,
+            LocalDate deadline, LocalDateTime createdAt,
+            LocalDateTime updatedAt) {
+
+        this.id = id;
+        this.name = name;
+        this.description = description;
+        this.ownerEmail = ownerEmail;
+        this.status = status;
+        this.priority = priority;
+        this.deadline = deadline;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -67,6 +89,22 @@ public class Project {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getPriority() {
+        return priority;
+    }
+
+    public void setPriority(String priority) {
+        this.priority = priority;
+    }
+
+    public LocalDate getDeadline() {
+        return deadline;
+    }
+
+    public void setDeadline(LocalDate deadline) {
+        this.deadline = deadline;
     }
 
     public LocalDateTime getCreatedAt() {
