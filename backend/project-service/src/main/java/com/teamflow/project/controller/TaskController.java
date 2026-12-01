@@ -1,3 +1,4 @@
+
 package com.teamflow.project.controller;
 
 import com.teamflow.project.model.Task;
@@ -8,6 +9,7 @@ import com.teamflow.project.service.UserValidationService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -64,8 +66,9 @@ public class TaskController {
         }
     }
 
-    // Create task under a project
+    // Create task - ADMIN and MANAGER only
     @PostMapping("/projects/{projectId}/tasks")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<Task> createTask(
             @PathVariable Long projectId,
             @RequestBody Task task,
@@ -74,7 +77,6 @@ public class TaskController {
 
         String actorEmail = authentication.getName();
 
-        // Verify assignee before creating task
         validateAssignee(task.getAssignedToEmail(), authorizationHeader);
 
         if (task.getAssignedToEmail() != null
@@ -109,28 +111,32 @@ public class TaskController {
                 .body(createdTask);
     }
 
-    // Get all tasks belonging to a project
+    // Get tasks belonging to a project - all roles
     @GetMapping("/projects/{projectId}/tasks")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'DEVELOPER')")
     public ResponseEntity<List<Task>> getTasksByProject(
             @PathVariable Long projectId) {
 
         return ResponseEntity.ok(taskService.getTasksByProject(projectId));
     }
 
-    // Get all tasks across projects
+    // Get all tasks - all roles
     @GetMapping("/tasks")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'DEVELOPER')")
     public ResponseEntity<List<Task>> getAllTasks() {
         return ResponseEntity.ok(taskService.getAllTasks());
     }
 
-    // Get task by ID
+    // Get task by ID - all roles
     @GetMapping("/tasks/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'DEVELOPER')")
     public ResponseEntity<Task> getTaskById(@PathVariable Long id) {
         return ResponseEntity.ok(taskService.getTaskById(id));
     }
 
-    // Update task and automatically record changes
+    // Update task - all roles for now
     @PutMapping("/tasks/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'DEVELOPER')")
     public ResponseEntity<Task> updateTask(
             @PathVariable Long id,
             @RequestBody Task task,
@@ -257,8 +263,9 @@ public class TaskController {
         return ResponseEntity.ok(updatedTask);
     }
 
-    // Delete task and record activity before deletion
+    // Delete task - ADMIN and MANAGER only
     @DeleteMapping("/tasks/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<Void> deleteTask(
             @PathVariable Long id,
             Authentication authentication) {
